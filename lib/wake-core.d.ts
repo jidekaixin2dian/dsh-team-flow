@@ -5,6 +5,6 @@ export interface Diagnostics {
     decorated: number;
     disabled: boolean;
 }
-export declare function installSteerWake(ctx: Context, observe?: (event: string, fields?: object) => void): {
+export declare function installSteerWake(ctx: Context, observe?: (event: string, fields?: object) => void, workflowToolName?: string): {
     diagnostics: Diagnostics;
 };

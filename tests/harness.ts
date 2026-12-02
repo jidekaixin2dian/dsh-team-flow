@@ -15,7 +15,7 @@ import { expect, onTestFinished } from 'vitest'
 import { MockAdapter, textResponse, toolCallResponse } from 'm1-upstream/packages/core/agent-loop/tests/mock-adapter.ts'
 import { mountWorkingDirectoryFixture } from 'm1-upstream/packages/subagent/subagent/tests/working-directory-fixture.ts'
 
-const graduated = process.env.TEAM_FLOW_HOST === 'rc5'
+const graduated = ['rc5', '0.2.3-alpha.2', '0.2.3-alpha.3'].includes(process.env.TEAM_FLOW_HOST ?? '')
 
 async function loadTeamHost() {
   if (graduated) {
@@ -121,11 +121,10 @@ export async function setup(scenario: string, options: { ptc?: string; spike?: b
     await expect.poll(() => adapter.requests.length).toBe(1)
     expect(child?.status).toBe('running')
   }
-  // 0.2.2 moved tools.execute to raw call batches (tools.executable marks the
-  // generation); older hosts take one typed call and resolve to its outcome.
+  // The root registry and the preceding executor both use batch input.
   const execute = async (name: string, args: object, signal = new AbortController().signal, agent: Agent = lead) => {
     const tools = ctx.tools as any
-    if (typeof tools.executable === 'function') {
+    if (typeof tools.setRoot === 'function' || typeof tools.executable === 'function') {
       const toolSet = graduated && typeof tools.resolve === 'function'
         ? await tools.resolve({ agent, modelSelection: { provider: 'mock', model: 'mock' }, signal })
         : undefined
