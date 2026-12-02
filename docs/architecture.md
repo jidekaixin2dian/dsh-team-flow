@@ -3,7 +3,7 @@
 维护 `src/`，通过 `npm run build` 生成并提交 `lib/`。GitHub 来源安装直接使用生成文件。
 
 1. `cordis.patch.yml` 在官方 Agent Teams bundle 之后替换 tool-agent-team entry。
-2. `src/index.ts` 先安装 wait 输出适配和 Steer hook，再加载官方 TeamTools；Config 仅复用并传给 TeamTools。
+2. `src/index.ts` 先安装 wait 输出适配和 Steer hook，再加载官方 TeamTools；Config 兼容 TeamTools，并由 Team Flow 单独处理 workflowToolName。
 3. `src/register.ts` 的 installWaitResultAdapter 在注册前适配 wait_agent 输出 schema 与展示，不修改已注册只读定义。
 4. `src/wake-core.ts` 的 installSteerWake 记录用户 Steer 的消息身份，结束当前 wait，保留宿主领取原消息的流程。
 

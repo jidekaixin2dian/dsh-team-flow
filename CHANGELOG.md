@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.3 — 2026-12-02
+
+### 中文
+
+- 支持 DSH 0.2.3-alpha.3 的工具注册表。保留原生插话唤醒和 PTC 内的等待。
+- 支持自定义名称的 Workflow。将插件的 workflowToolName 设为同名后，已有插话排队时会暂缓下一次前台 Workflow。正在运行的 Workflow 继续执行。
+
+### English
+
+- Support the new tool registry in DSH 0.2.3-alpha.3, including native Steer wakeup and waits inside PTC.
+- Set the plugin's workflowToolName to match a renamed Workflow tool. A pending Steer defers the next foreground workflow and leaves already running workflows active.
+
 ## 0.2.2 — 2026-11-21
 
 ### 中文

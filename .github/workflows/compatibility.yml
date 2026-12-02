@@ -11,12 +11,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [alpha1, alpha2, rc2, rc3, rc4, rc1, rc5]
+        host: [alpha1, alpha2, rc2, rc3, rc4, rc1, rc5, 0.2.3-alpha.2, 0.2.3-alpha.3]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '24.18.1'
+          node-version: '24.22.3'
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm install --global pnpm@11.28.5 --ignore-scripts

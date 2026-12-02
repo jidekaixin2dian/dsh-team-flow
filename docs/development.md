@@ -16,6 +16,8 @@ npm run pack:local
 npm run test:market
 ```
 
+若宿主把 Workflow 的 `toolName` 改为其他名字，在 `dsh-team-flow-continuous` 条目的 `config.workflowToolName` 填同名，Steer 暂缓规则就会跟随。
+
 固定宿主、默认选择和完整 tag/SHA 见 `scripts/hosts.mjs`。setup、typecheck 和 test 可传 `-- --host 0.2.2-rc.1` 等完整版本，旧短参数保留；复用宿主时同时传对应 `--host` 与 `--host-path <绝对路径>`。持续验证范围见 Compatibility workflow。
 
 

@@ -10,7 +10,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import * as compat from '../lib/index.js'
 import { input, delay, setup } from './harness.ts'
 
-const isGraduated = process.env.TEAM_FLOW_HOST === 'rc5'
+const isGraduated = ['rc5', '0.2.3-alpha.2', '0.2.3-alpha.3'].includes(process.env.TEAM_FLOW_HOST ?? '')
 const legacyIt = isGraduated ? it.skip : it
 async function compatible(scenario: string, options: { ptc?: string; child?: boolean; prepare?: (ctx: Context, root: string) => Promise<void> } = {}) {
   let fiber, control
@@ -230,7 +230,9 @@ graduatedIt('graduated host: plugin loads with legacy config keys, preserves tas
 
 graduatedIt('graduated host: real Node PTC continues after Steer wake and unload restores agent.steer', async () => {
   let markers = 0
-  const h = await compatible('rc5-ptc-unload', { ptc: 'const waited=await tools.wait_agent({timeout_ms:10000}); const marker=await tools.rc5_marker({}); return {waited,marker};', prepare: async (ctx, root) => {
+  const scriptBody = ['0.2.3-alpha.2', '0.2.3-alpha.3'].includes(process.env.TEAM_FLOW_HOST ?? '')
+  const resultExpression = scriptBody ? '' : 'return {waited,marker};'
+  const h = await compatible('graduated-ptc-unload', { ptc: 'const waited=await tools.wait_agent({timeout_ms:10000}); const marker=await tools.rc5_marker({}); ' + resultExpression, prepare: async (ctx, root) => {
     await ctx.plugin(FsLocal); await ctx.plugin(SubprocessLocal); await ctx.plugin(SandboxLocal, {})
     await ctx.plugin(SandboxPolicy, { mode: 'danger-full-access', workspaceRoot: root })
     await ctx.plugin(NodeRuntime, { timeoutMs: 15000, maxTimeoutMs: 20000 })
@@ -241,10 +243,24 @@ graduatedIt('graduated host: real Node PTC continues after Steer wake and unload
   const message = input()
   h.lead.steer(message)
   await h.lead.whenIdle()
-  expect(h.results.find(row => row.name === 'run_code')?.result).toMatchObject({ isError: false, value: { result: { waited: { timedOut: false }, marker: 1 } } })
+  expect(h.results.find(row => row.name === 'run_code')?.result).toMatchObject({ isError: false,
+    ...scriptBody ? {} : { value: { result: { waited: { timedOut: false }, marker: 1 } } },
+  })
+  expect(h.results.find(row => row.name === 'wait_agent')?.result).toMatchObject({ isError: false, value: { timedOut: false } })
+  expect(h.claims.filter(claim => claim.id === message.id)).toHaveLength(1)
   expect(markers).toBe(1)
   await h.fiber.dispose()
   expect(Object.hasOwn(h.lead, 'steer')).toBe(false)
-  expect(h.ctx.tools.get('wait_agent', h.lead)).toBeDefined()
+  if ('setRoot' in h.ctx.tools) {
+    const before = h.results.filter(row => row.name === 'wait_agent').length
+    const run = await h.execute('run_code', {
+      description: 'Check native wait after uninstall',
+      code: 'await tools.wait_agent({timeout_ms: 10000});',
+    })
+    expect(run.isError).toBe(false)
+    expect(h.results.filter(row => row.name === 'wait_agent')).toHaveLength(before + 1)
+  } else {
+    expect(h.ctx.tools.get('wait_agent', h.lead)).toBeDefined()
+  }
   expect(h.ctx.tools.get('team_task_list', h.lead)).toBeUndefined()
-})
+}, 25_000)

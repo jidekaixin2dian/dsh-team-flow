@@ -12,7 +12,10 @@ const graduated = !existsSync('packages/experimental/agent-team-profile/cordis.p
 const official = load(readFileSync(graduated ? 'packages/bundle/base/cordis.patch.yml' : 'packages/experimental/agent-team-profile/cordis.patch.yml', 'utf8'))
 const plugin = load(readFileSync(resolve(process.env.TEAM_FLOW_PROJECT!, 'cordis.patch.yml'), 'utf8'))
 const base = graduated ? [] : ['tool-subagent-control', 'tool-subagent-list-agents', 'tool-subagent', 'tool-subagent-fork'].map(id => ({ id, name: id }))
-const compose = (enabled: boolean) => applyEntryPatches(base, structuredClone([...official, ...(enabled ? plugin : [])]), () => {})
+function compose(enabled: boolean) {
+  const result = applyEntryPatches(base, structuredClone([...official, ...(enabled ? plugin : [])]), () => {})
+  return Array.isArray(result) ? result : result.data
+}
 
 it('bundle activation, disable and re-enable use official patch composition without mutating the stock layer', () => {
   const stock = compose(false)

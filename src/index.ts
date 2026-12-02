@@ -1,6 +1,6 @@
 /** Preserve the host's current Team tools; adapt only missing wait capabilities. */
 import type { Context } from '@deepseek-ai/cordis'
-import type z from '@deepseek-ai/schemastery'
+import z from '@deepseek-ai/schemastery'
 import { installSteerWake, type Diagnostics } from './wake-core.js'
 import { installWaitResultAdapter } from './register.js'
 
@@ -33,7 +33,10 @@ export const inject: string[] = Array.from(new Set([
   'agents', 'agentTeams', 'tools', 'systemPrompt',
   ...(Array.isArray(TeamTools.inject) ? TeamTools.inject : []),
 ]))
-export const Config: z<Record<string, unknown>> = TeamTools.Config
+export const Config: z<Record<string, unknown>> = z.intersect([
+  TeamTools.Config,
+  z.object({ workflowToolName: z.string().default('workflow') }),
+])
 export async function apply(ctx: Context, config: Record<string, unknown> = {}): Promise<void> { await install(ctx, config) }
 export async function install(ctx: Context, config: Record<string, unknown> = {}, observe?: (event: string, fields?: object) => void): Promise<{ diagnostics: Diagnostics }> {
   const teams = (ctx as unknown as { agentTeams?: { tryMembership?: (agent: unknown) => unknown } }).agentTeams
@@ -46,11 +49,13 @@ export async function install(ctx: Context, config: Record<string, unknown> = {}
     const restore = installWaitResultAdapter(ctx)
     ctx.effect(() => restore)
   }
-  const control = installSteerWake(ctx, observe)
+  const { workflowToolName, ...teamConfig } = config
+  const control = installSteerWake(ctx, observe, typeof workflowToolName === 'string' && workflowToolName
+    ? workflowToolName : 'workflow')
   // Older profiles upgrading to 0.2.2-rc.3+ may still carry removed TeamTools config keys.
   const forwarded = legacyWait
-    ? config
-    : Object.fromEntries(Object.entries(config).filter(([key]) => !LEGACY_CONFIG_KEYS.has(key)))
+    ? teamConfig
+    : Object.fromEntries(Object.entries(teamConfig).filter(([key]) => !LEGACY_CONFIG_KEYS.has(key)))
   await ctx.plugin(TeamTools as Parameters<Context['plugin']>[0], forwarded)
   return control
 }

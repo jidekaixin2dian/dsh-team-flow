@@ -1,6 +1,8 @@
 import { resolve } from 'node:path'
 
 export const hosts = {
+  '0.2.3-alpha.3': { tag: 'dsh-v0.2.3-alpha.3', sha: '841f76d3c51966375ebed9b25512ebce4ac02079' },
+  '0.2.3-alpha.2': { tag: 'dsh-v0.2.3-alpha.2', sha: '4b399c39a6d1479cd84ca591b4d7c88e24d38a96' },
   alpha1: { tag: 'dsh-v0.2.1-alpha.1', sha: '5badb15009ae1756c3afe0ae0cef1faafc290ccc' },
   alpha2: { tag: 'dsh-v0.2.1-alpha.2', sha: 'd743267388641bc76f17c45ce8b4c231aed1d32c' },
   rc2: { tag: 'dsh-v0.2.1-rc.2', sha: '687f282e8625c6b8d11ff58211a90524be2e4317' },

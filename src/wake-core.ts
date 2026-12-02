@@ -38,9 +38,11 @@ function canDeferForegroundWorkflow(ctx: Context, exec: ToolExecution, agent: Ag
       || ('run_in_background' in args && args.run_in_background !== false)
       || !pendingSteer) return false
   const tools = ctx.tools
-  // Older hosts cannot resolve the admitted tool for this execution.
-  if (!('executable' in tools) || typeof tools.executable !== 'function') return false
-  const workflow: ToolDefinition | undefined = tools.executable('workflow', agent, 'toolSet' in exec ? exec.toolSet : undefined)
+  const workflow: ToolDefinition | undefined = 'definition' in exec
+    ? exec.definition as ToolDefinition | undefined
+    : 'executable' in tools && typeof tools.executable === 'function'
+      ? tools.executable(exec.name, agent, 'toolSet' in exec ? exec.toolSet : undefined)
+      : undefined
   if (!workflow?.output.schema.oneOf?.some(branch => branch.properties?.kind?.const === 'foreground'
       && ['kind', 'runId', 'agentsStarted', 'result'].every(field => branch.required?.includes(field)))
       || validateJsonSchemaValue(workflow.parameters, args, 'arguments').length) return false
@@ -75,7 +77,7 @@ function makeSteerWakeResult(source: ToolExecutionResult): ToolExecutionResult {
   }
 }
 
-export function installSteerWake(ctx: Context, observe?: (event: string, fields?: object) => void): { diagnostics: Diagnostics } {
+export function installSteerWake(ctx: Context, observe?: (event: string, fields?: object) => void, workflowToolName = 'workflow'): { diagnostics: Diagnostics } {
   const diagnostics = { active: 0, wakes: 0, decorated: 0, disabled: false }
   const receipts = new WeakMap<Agent, Set<string>>()
   const entries = new Map<Agent, { restore: () => void }>()
@@ -90,18 +92,20 @@ export function installSteerWake(ctx: Context, observe?: (event: string, fields?
     if (entries.has(agent) || diagnostics.disabled) return
     const original = agent.steer
     // Unknown delivery shapes preserve the native method and disable wake.
-    if (typeof original !== 'function' || !Array.isArray(agent.inbox.nextStep) || typeof agent.whenIdle !== 'function' || !Object.isExtensible(agent)) {
+    const descriptor = Object.getOwnPropertyDescriptor(agent, 'steer')
+    if (typeof original !== 'function' || !Array.isArray(agent.inbox.nextStep) || typeof agent.whenIdle !== 'function'
+        || (descriptor ? !descriptor.configurable : !Object.isExtensible(agent))) {
       ctx.logger.warn('DSH Team Flow: unsupported Agent delivery contract; wake disabled for this Agent')
       return
     }
-    const descriptor = Object.getOwnPropertyDescriptor(agent, 'steer')
     const wrapper: Agent['steer'] = function (this: Agent, message) {
       if (this !== agent || diagnostics.disabled || message?.source?.kind !== 'user' || typeof message.id !== 'string') return original.call(this, message)
       let ids = receipts.get(agent)
       if (!ids) { ids = new Set(); receipts.set(agent, ids) }
+      const alreadyPending = ids.has(message.id)
       ids.add(message.id)
       try { return original.call(this, message) }
-      catch (error) { ids.delete(message.id); throw error }
+      catch (error) { if (!alreadyPending) ids.delete(message.id); throw error }
     }
     Object.defineProperty(agent, 'steer', { value: wrapper, configurable: true, writable: true })
     let restored = false
@@ -135,17 +139,18 @@ export function installSteerWake(ctx: Context, observe?: (event: string, fields?
   })
   ctx.on('tools/execute', async (exec, next): Promise<ToolExecutionResult> => {
     const agent = exec.agent
-    if (diagnostics.disabled || (exec.name !== 'wait_agent' && exec.name !== 'workflow') || !agent
-        || !isLeadAgent(ctx, agent)) return await next()
-    if (exec.name === 'workflow') {
+    if (diagnostics.disabled || !agent) return await next()
+    const teams = (ctx as unknown as { agentTeams?: AgentTeamsLike }).agentTeams
+    const legacyWait = exec.name === 'wait_agent' && typeof teams?.tryMembership === 'function'
+    if ((!legacyWait && exec.name !== workflowToolName) || !isLeadAgent(ctx, agent)) return await next()
+    if (!legacyWait) {
       if (!canDeferForegroundWorkflow(ctx, exec, agent, hasPendingSteer(agent))) return await next()
       const message = 'Foreground workflow was deferred before starting. Process the pending user Steer before deciding whether to run it.'
       record('compat/workflow-deferred')
       return { isError: true, error: { message, info: { name: 'WorkflowDeferredError', code: WORKFLOW_DEFERRED } },
         content: [{ type: 'text', text: message }] }
     }
-    const teams = (ctx as unknown as { agentTeams?: AgentTeamsLike }).agentTeams
-    if (typeof teams?.tryMembership !== 'function' || typeof teams?.listMembers !== 'function') return await next()
+    if (typeof teams?.listMembers !== 'function') return await next()
     if (!teams.listMembers(agent).some(member => member.id !== agent.id && ['running', 'provisioning'].includes(member.status))) return await next()
     const definition = ctx.tools.get('wait_agent', agent)
     if (!definition || validateJsonSchemaValue(definition.output.schema, {timedOut:false,reason:'user-steer'}, 'value').length) {

@@ -15,7 +15,7 @@ run('git', ['diff', '--exit-code'], directory)
 run('git', ['diff', '--cached', '--exit-code'], directory)
 const manager = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
 // Windows .cmd requires cmd.exe; static arguments only, no interpolated shell text.
-const filters = key === 'rc5'
+const filters = ['rc5', '0.2.3-alpha.2', '0.2.3-alpha.3'].includes(key)
   ? ['@deepseek-ai/dsh-root', '@deepseek-ai/dsh-tool-agent-team...', '@deepseek-ai/dsh-tool-subagent-control...', '@deepseek-ai/dsh-tool-workflow...', '@deepseek-ai/dsh-jobs-local...', '@deepseek-ai/dsh-tool-jobs...', '@deepseek-ai/dsh-agent-loop-testkit...', '@deepseek-ai/dsh-ptc-runtime-node...']
   : ['@deepseek-ai/dsh-root', '@deepseek-ai/dsh-experimental-tool-agent-team...', '@deepseek-ai/dsh-agent-loop-testkit...', '@deepseek-ai/dsh-ptc-runtime-node...']
 const args = ['install', '--frozen-lockfile', '--ignore-scripts', ...filters.flatMap(name => ['--filter', name])]

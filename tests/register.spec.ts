@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { installWaitResultAdapter } from '../src/register.ts'
 import { setup } from './harness.ts'
 
-it.skipIf(process.env.TEAM_FLOW_HOST === 'rc5')('public registration decoration reaches agent scopes and preserves the original definition', async () => {
+it.skipIf(['rc5', '0.2.3-alpha.2', '0.2.3-alpha.3'].includes(process.env.TEAM_FLOW_HOST ?? ''))('public registration decoration reaches agent scopes and preserves the original definition', async () => {
   const officialTeamTools = await import('@deepseek-ai/dsh-experimental-tool-agent-team')
   let restore!: () => void, originalDescriptor
   const h = await setup('register-probe', { spike: false, toolTeam: false, prepare: async ctx => {

@@ -7,7 +7,9 @@ import { setup, input } from './harness.ts'
 // moved to tool-subagent-control; compat forwards config without failing.
 it.skipIf(!['rc2', 'rc3', 'rc4', 'rc1'].includes(process.env.TEAM_FLOW_HOST ?? ''))('rc.2+ keeps the host interrupt=false option while Steer still wakes one wait', async () => {
   const officialTeamTools = await import('@deepseek-ai/dsh-experimental-tool-agent-team')
-  expect(compat.Config).toBe(officialTeamTools.Config)
+  expect(compat.Config({ interrupt: false })).toEqual({
+    ...officialTeamTools.Config({ interrupt: false }), workflowToolName: 'workflow',
+  })
   const h = await setup('rc2-interrupt-disabled', { toolTeam: false, prepare: async ctx => {
     await ctx.plugin(compat, { interrupt: false })
   } })
