@@ -38,7 +38,7 @@ function canDeferForegroundWorkflow(ctx: Context, exec: ToolExecution, agent: Ag
       || ('run_in_background' in args && args.run_in_background !== false)
       || !pendingSteer) return false
   const tools = ctx.tools
-  const workflow = 'definition' in exec
+  const workflow: ToolDefinition | undefined = 'definition' in exec
     ? exec.definition as ToolDefinition | undefined
     : 'executable' in tools && typeof tools.executable === 'function'
       ? tools.executable(exec.name, agent, 'toolSet' in exec ? exec.toolSet : undefined)
