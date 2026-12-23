@@ -34,7 +34,7 @@ it.runIf(['rc1', 'rc5', '0.2.3-alpha.2', '0.2.3-alpha.3'].includes(process.env.T
   const second = toolCallResponse('workflow-2', workflowToolName, args('second'))
   const h = await setup('workflow-steer', {
     toolTeam: false,
-    leadResponse: [...first.slice(0, -2), ...second.map(chunk => 'index' in chunk ? { ...chunk, index: 1 } : chunk)],
+    leadScript: [[...first.slice(0, -2), ...second.map(chunk => 'index' in chunk ? { ...chunk, index: 1 } : chunk)]],
     prepare: async ctx => {
       await ctx.plugin(LocalJobs)
       await ctx.plugin(ToolJobs)
@@ -93,4 +93,44 @@ it.runIf(['rc1', 'rc5', '0.2.3-alpha.2', '0.2.3-alpha.3'].includes(process.env.T
   })
   expect(h.claims.filter(claim => claim.id === steer.id)).toHaveLength(1)
   expect(await h.execute(workflowToolName, args('after-steer'))).toMatchObject({ isError: false })
+})
+
+it.runIf(process.env.TEAM_FLOW_HOST === '0.2.3-alpha.3')('lets the Lead answer a Steer before resuming the same workflow job', async () => {
+  const [{ default: LocalJobs }, ToolJobs] = await Promise.all([
+    import('@deepseek-ai/dsh-jobs-local'), import('@deepseek-ai/dsh-tool-jobs'),
+  ])
+  let jobId: string
+  const wait = (id: string, text?: string) => () => toolCallResponse(id, 'job_output', { job_id: jobId, wait: true }, text)
+  const h = await setup('workflow-reply', {
+    child: false,
+    toolTeam: false,
+    leadScript: [wait('first'), wait('silent'), wait('resume', 'The answer is 95.')],
+    prepare: async ctx => {
+      await ctx.plugin(LocalJobs)
+      await ctx.plugin(ToolJobs)
+      await ctx.plugin(compat)
+    },
+  })
+  const done = Promise.withResolvers<{ status: 'completed'; result: string }>()
+  const cancel = vi.fn()
+  jobId = h.ctx.jobs.start({
+    kind: 'workflow', label: 'timer', owner: h.lead.id,
+    run: () => ({ cancel, done: done.promise }),
+  })
+  const waits = vi.spyOn(h.ctx.jobs, 'wait')
+  const steer = input()
+  h.lead.followup(input())
+  try {
+    await expect.poll(() => waits.mock.calls.length, { timeout: 5000 }).toBe(1)
+    h.lead.steer(steer)
+    await expect.poll(() => waits.mock.calls.length, { timeout: 5000 }).toBe(2)
+    expect(h.results[1]?.result).toMatchObject({ isError: true, error: { info: { code: 'TEAM_FLOW_WORKFLOW_REPLY_REQUIRED' } } })
+    expect(h.claims.filter(claim => claim.id === steer.id)).toHaveLength(1)
+    expect(cancel).not.toHaveBeenCalled()
+  } finally {
+    done.resolve({ status: 'completed', result: 'timer finished' })
+    waits.mockRestore()
+  }
+  await h.lead.whenIdle()
+  expect(h.results[2]?.result).toMatchObject({ isError: false, value: { text: 'timer finished', job: { id: jobId, status: 'completed' } } })
 })
