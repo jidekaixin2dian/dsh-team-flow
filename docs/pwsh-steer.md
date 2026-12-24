@@ -26,6 +26,8 @@ The two choices require a cooperating PowerShell tool. Stock profiles keep nativ
 - A silent blocking re-wait on the promoted job may receive one reminder after a delivered Steer. A visible answer clears that obligation. The reminder does not consume job output or gate cancellation.
 - This handles local, registry-backed `pwsh` waits only. It does not preempt model generation, an approval prompt, unrelated tools or a foreground workflow. Delivery still happens at a native step boundary.
 
+For a separate experiment covering model streams, cooperative tools and foreground workflow handoff, see the [opt-in rc.5 lead example](../examples/lead-steer/README.md).
+
 ## Reproduction
 
 Start a fresh session for each case. Use a harmless foreground command and confirm the tool name is `pwsh` with `run_in_background` absent or false.
