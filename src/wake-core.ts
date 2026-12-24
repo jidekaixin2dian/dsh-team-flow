@@ -1,4 +1,5 @@
 /** Capability-based plugin compatibility layer. Does not alter installed files. */
+import { installPwshPolicy } from './pwsh.js'
 import { validateJsonSchemaValue } from '@deepseek-ai/dsh-tools'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -77,7 +78,7 @@ function makeSteerWakeResult(source: ToolExecutionResult): ToolExecutionResult {
   }
 }
 
-export function installSteerWake(ctx: Context, observe?: (event: string, fields?: object) => void, workflowToolName = 'workflow'): { diagnostics: Diagnostics } {
+export function installSteerWake(ctx: Context, observe?: (event: string, fields?: object) => void, workflowToolName = 'workflow', foregroundPwsh: unknown = 'background'): { diagnostics: Diagnostics } {
   const diagnostics = { active: 0, wakes: 0, decorated: 0, disabled: false }
   const receipts = new WeakMap<Agent, Set<string>>()
   const entries = new Map<Agent, { restore: () => void }>()
@@ -123,6 +124,11 @@ export function installSteerWake(ctx: Context, observe?: (event: string, fields?
     entries.set(agent, entry)
     diagnostics.decorated++
   }
+  installPwshPolicy(ctx, foregroundPwsh, (agent, id) => {
+    const ids = receipts.get(agent)
+    if (diagnostics.disabled || !ids?.size || !isLeadAgent(ctx, agent)) return false
+    return id === undefined ? agent.inbox.nextStep.some(message => ids.has(message.id)) : ids.has(id)
+  })
   ctx.on('agent/created', ({ agent }) => { attach(agent) })
   ctx.on('agent/disposed', ({ agent }) => {
     const entry = entries.get(agent)

@@ -6,6 +6,12 @@
 
 Team Flow is an Agent Teams steering plugin for DeepSeek Harness (DSH). A same-session user can **Steer** the Lead while it is waiting in `wait_agent`, ending that one wait so the native AgentLoop can consume the original message. Teammates continue working and Queue retains its semantics.
 
+## Optional PowerShell Steer
+
+On Windows Desktop 0.3.0-rc.5, [opt in to the companion PowerShell adapter](docs/pwsh-steer.md) to choose **Continue in background** (default) or **Stop the command** in Team Flow's detail page or Settings → PowerShell Steer. The first option allows writes to continue while the lead decides. Stopping can leave partial files. Queue has no effect on a running command.
+
+Installing the plugin alone leaves the native PowerShell wait unchanged. Restore the stock tool before upgrading DSH.
+
 ## Add a requirement while the team works
 
 When the Lead is waiting for parallel tasks, send a Steer to add a requirement or redirect the task. The Lead can receive your message while teammates continue their work. Queue and normal sends keep their original behavior.
