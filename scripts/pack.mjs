@@ -14,8 +14,8 @@ const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
 if (report.name !== manifest.name) throw new Error('Unexpected archive')
 const allowed = new Set([
   'package.json', 'cordis.patch.yml', 'icon.svg', 'README.md', 'README.en.md', 'LICENSE', 'SECURITY.md',
-  'locale/en.json', 'locale/zh.json',
-  ...['index', 'register', 'wake-core'].flatMap(n => [`lib/${n}.js`, `lib/${n}.d.ts`]),
+  'client/client.js', 'locale/en.json', 'locale/zh.json',
+  ...['index', 'register', 'wake-core', 'pwsh'].flatMap(n => [`lib/${n}.js`, `lib/${n}.d.ts`]),
 ])
 if (report.files.some(f => !allowed.has(f.path)) || report.files.length !== allowed.size) throw new Error('Archive whitelist mismatch')
 const file = resolve('dist', report.filename), sha256 = createHash('sha256').update(readFileSync(file)).digest('hex')

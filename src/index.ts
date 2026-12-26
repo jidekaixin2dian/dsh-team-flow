@@ -33,10 +33,16 @@ export const inject: string[] = Array.from(new Set([
   'agents', 'agentTeams', 'tools', 'systemPrompt',
   ...(Array.isArray(TeamTools.inject) ? TeamTools.inject : []),
 ]))
-export const Config: z<Record<string, unknown>> = z.intersect([
-  TeamTools.Config,
-  z.object({ workflowToolName: z.string().default('workflow') }),
-])
+// The settings service walks object fields. Volatile fields nested in an
+// intersection are rejected. Keep legacy TeamTools schemas intact.
+const workflowToolName = z.string().default('workflow')
+const foregroundPwsh = z.union(['background', 'stop']).default('background')
+const liveMode = foregroundPwsh as unknown as { volatile?: () => typeof foregroundPwsh }
+const teamSchema = TeamTools.Config as unknown as { type?: string; dict?: object }
+export const Config: z<Record<string, unknown>> = teamSchema.type === 'object' && teamSchema.dict
+  && Object.keys(teamSchema.dict).length === 0 && typeof liveMode.volatile === 'function'
+  ? z.object({ workflowToolName, foregroundPwsh: liveMode.volatile() })
+  : z.intersect([TeamTools.Config, z.object({ workflowToolName })])
 export async function apply(ctx: Context, config: Record<string, unknown> = {}): Promise<void> { await install(ctx, config) }
 export async function install(ctx: Context, config: Record<string, unknown> = {}, observe?: (event: string, fields?: object) => void): Promise<{ diagnostics: Diagnostics }> {
   const teams = (ctx as unknown as { agentTeams?: { tryMembership?: (agent: unknown) => unknown } }).agentTeams
@@ -49,9 +55,9 @@ export async function install(ctx: Context, config: Record<string, unknown> = {}
     const restore = installWaitResultAdapter(ctx)
     ctx.effect(() => restore)
   }
-  const { workflowToolName, ...teamConfig } = config
+  const { workflowToolName, foregroundPwsh, ...teamConfig } = config
   const control = installSteerWake(ctx, observe, typeof workflowToolName === 'string' && workflowToolName
-    ? workflowToolName : 'workflow')
+    ? workflowToolName : 'workflow', foregroundPwsh)
   // Older profiles upgrading to 0.2.2-rc.3+ may still carry removed TeamTools config keys.
   const forwarded = legacyWait
     ? teamConfig

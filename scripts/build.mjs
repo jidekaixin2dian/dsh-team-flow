@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import ts from 'typescript'
 fs.mkdirSync('lib', { recursive: true })
-for (const name of ['index', 'register', 'wake-core']) {
+for (const name of ['index', 'register', 'wake-core', 'pwsh']) {
   const source = fs.readFileSync(`src/${name}.ts`, 'utf8')
   const options = { target: ts.ScriptTarget.ES2024, module: ts.ModuleKind.ESNext }
   const output = ts.transpileModule(source, { fileName: `src/${name}.ts`, compilerOptions: options, reportDiagnostics: true })

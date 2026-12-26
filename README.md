@@ -19,6 +19,12 @@ Team Flow 是 DeepSeek Harness（DSH）的 Agent Teams 插话插件。主代理�
 | 其他会话或队友输入 | 不直接结束这里的 Lead 等待 |
 | Stop、guard、Team 变化、timeout | 保留原有结果 |
 
+## 前台 PowerShell 插话（可选）
+
+在 Windows 的 DSH Desktop 0.3.0-rc.5 上，配好[配套的 PowerShell 模块](docs/pwsh-steer.md)后，可在插件详情或「设置 → 前台插话」中选择 **转到后台继续**（默认）或 **停止当前命令**。前者允许原任务继续下载、写入，主代理读完消息再决定是否停止。后者可能留下未完成的文件。普通排队消息不触发这个开关。
+
+单独安装插件不会替换宿主工具。原版 PowerShell 工具仍按原方式等待。升级 DSH 前请还原工具配置。
+
 ## 安装与更新
 
 需要 **DSH >=0.2.0-rc.2、Node >=24**，并先启用官方 **Agent Teams**。当前持续验证 DSH 0.2.1-alpha.1 / alpha.2 / rc.2 / rc.3 / rc.4 / 0.2.2-rc.1 / 0.2.2-rc.5 / 0.2.3-alpha.2 / 0.2.3-alpha.3；详细范围见[验证记录](https://github.com/jidekaixin2dian/dsh-team-flow/blob/main/docs/verification.md)。

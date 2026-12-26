@@ -64,7 +64,7 @@ for (const manager of ['11.7.0', '11.28.5']) {
   const installedManifest = JSON.parse(fs.readFileSync(join(installed, 'package.json'), 'utf8'))
   assert.equal(installedManifest.version, manifest.version)
   assert.ok(hasLoadableEntry(profile, manifest.name))
-  for (const name of ['index', 'register', 'wake-core']) {
+  for (const name of ['index', 'register', 'wake-core', 'pwsh']) {
     const hash = path => createHash('sha256').update(fs.readFileSync(path)).digest('hex')
     assert.equal(hash(join(installed, `lib/${name}.js`)), hash(resolve(project, `lib/${name}.js`)))
   }
