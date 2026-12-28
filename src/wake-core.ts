@@ -1,5 +1,5 @@
 /** Capability-based plugin compatibility layer. Does not alter installed files. */
-import { installPwshPolicy } from './pwsh.js'
+import { installPwshPolicy, installSteerReplyLifecycle } from './pwsh.js'
 import { validateJsonSchemaValue } from '@deepseek-ai/dsh-tools'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -32,22 +32,50 @@ export interface Diagnostics { active: number; wakes: number; decorated: number;
 const STEER_WAKE_CODE = 'TEAM_FLOW_RC2_STEER'
 const PLUGIN_DISABLED_CODE = 'TEAM_FLOW_RC2_DISABLED'
 const WORKFLOW_DEFERRED = 'TEAM_FLOW_WORKFLOW_DEFERRED'
+const WORKFLOW_REPLY_REQUIRED = 'TEAM_FLOW_WORKFLOW_REPLY_REQUIRED'
+
+function admittedTool(ctx: Context, exec: ToolExecution, agent: Agent): ToolDefinition | undefined {
+  const tools = ctx.tools
+  return 'definition' in exec
+    ? exec.definition as ToolDefinition | undefined
+    : 'executable' in tools && typeof tools.executable === 'function'
+      ? tools.executable(exec.name, agent, 'toolSet' in exec ? exec.toolSet : undefined)
+      : undefined
+}
+
 function canDeferForegroundWorkflow(ctx: Context, exec: ToolExecution, agent: Agent, pendingSteer: boolean): boolean {
   const args = exec.arguments
   // A nested tool error can unwind run_code and abort its in-flight siblings.
   if (exec.parent !== undefined || exec.signal.aborted || !args || typeof args !== 'object'
       || ('run_in_background' in args && args.run_in_background !== false)
       || !pendingSteer) return false
-  const tools = ctx.tools
-  const workflow: ToolDefinition | undefined = 'definition' in exec
-    ? exec.definition as ToolDefinition | undefined
-    : 'executable' in tools && typeof tools.executable === 'function'
-      ? tools.executable(exec.name, agent, 'toolSet' in exec ? exec.toolSet : undefined)
-      : undefined
+  const workflow = admittedTool(ctx, exec, agent)
   if (!workflow?.output.schema.oneOf?.some(branch => branch.properties?.kind?.const === 'foreground'
       && ['kind', 'runId', 'agentsStarted', 'result'].every(field => branch.required?.includes(field)))
       || validateJsonSchemaValue(workflow.parameters, args, 'arguments').length) return false
   return true
+}
+
+interface JobsLike {
+  get(id: string, owner: string): { id: string; owner?: string; kind: string; status: string } | undefined
+}
+
+function canDeferJobWait(ctx: Context, exec: ToolExecution, agent: Agent, id: string): boolean {
+  const args = exec.arguments as { job_id?: unknown; wait?: unknown; timeout_ms?: unknown } | undefined
+  if (exec.parent !== undefined || exec.signal.aborted || args?.job_id !== id || args.wait !== true) return false
+  const timeout = args.timeout_ms
+  if (timeout !== undefined && (typeof timeout !== 'number' || !Number.isFinite(timeout) || timeout <= 0)) return false
+  const tool = admittedTool(ctx, exec, agent)
+  const jobSchema = tool?.output.schema.properties?.job?.properties
+  if (!tool || !jobSchema?.id || !jobSchema.kind || !jobSchema.status
+      || validateJsonSchemaValue(tool.parameters, args, 'arguments').length) return false
+  try {
+    const jobs = (ctx as unknown as { get?: (name: string) => JobsLike | undefined }).get?.('jobs')
+    const job = jobs?.get(id, agent.id)
+    return job?.id === id && job.owner === agent.id && job.kind === 'workflow' && job.status === 'running'
+  } catch {
+    return false
+  }
 }
 
 function makeAbortResult(source: ToolExecutionResult): ToolExecutionResult {
@@ -85,10 +113,18 @@ export function installSteerWake(ctx: Context, observe?: (event: string, fields?
   const controllers = new Set<AbortController>()
   const flights = new Set<Promise<unknown>>()
   const record = (event: string, fields: object = {}) => observe?.(event, fields)
-  const hasPendingSteer = (agent: Agent): boolean => {
+  const pendingSteer = (agent: Agent) => {
     const ids = receipts.get(agent)
-    return !!ids?.size && Array.isArray(agent.inbox.nextStep) && agent.inbox.nextStep.some(message => ids.has(message.id))
+    if (ids?.size && Array.isArray(agent.inbox.nextStep)) return agent.inbox.nextStep.find(message => ids.has(message.id))
+    return undefined
   }
+  const hasPendingSteer = (agent: Agent): boolean => !!pendingSteer(agent)
+  const trackedSteer = (agent: Agent, id?: string): boolean => {
+    const ids = receipts.get(agent)
+    if (diagnostics.disabled || !ids?.size || !isLeadAgent(ctx, agent)) return false
+    return id === undefined ? agent.inbox.nextStep.some(message => ids.has(message.id)) : ids.has(id)
+  }
+  const replies = installSteerReplyLifecycle(ctx, trackedSteer)
   const attach = (agent: Agent) => {
     if (entries.has(agent) || diagnostics.disabled) return
     const original = agent.steer
@@ -124,11 +160,7 @@ export function installSteerWake(ctx: Context, observe?: (event: string, fields?
     entries.set(agent, entry)
     diagnostics.decorated++
   }
-  installPwshPolicy(ctx, foregroundPwsh, (agent, id) => {
-    const ids = receipts.get(agent)
-    if (diagnostics.disabled || !ids?.size || !isLeadAgent(ctx, agent)) return false
-    return id === undefined ? agent.inbox.nextStep.some(message => ids.has(message.id)) : ids.has(id)
-  })
+  installPwshPolicy(ctx, foregroundPwsh, trackedSteer, replies)
   ctx.on('agent/created', ({ agent }) => { attach(agent) })
   ctx.on('agent/disposed', ({ agent }) => {
     const entry = entries.get(agent)
@@ -137,6 +169,17 @@ export function installSteerWake(ctx: Context, observe?: (event: string, fields?
   })
   ctx.on('agent/inbox/claimed', ({ agent, message }) => receipts.get(agent)?.delete(message.id))
   ctx.on('agent/inbox/discarded', ({ agent, message }) => receipts.get(agent)?.delete(message.id))
+  ctx.on('tools/result', (exec, result) => {
+    const agent = exec.agent
+    if (diagnostics.disabled || !agent || exec.name !== 'job_output' || exec.parent !== undefined
+        || exec.signal.aborted || result.isError || !isLeadAgent(ctx, agent)) return
+    const steer = pendingSteer(agent)
+    if (!steer) return
+    const args = exec.arguments as { job_id?: unknown; wait?: unknown } | undefined
+    const job = (result.value as { job?: { id?: string; kind?: string; status?: string } } | undefined)?.job
+    if (args?.wait !== true || !job?.id || job.id !== args.job_id || job.kind !== 'workflow' || job.status !== 'running') return
+    replies.associateWorkflow(agent, steer.id, job.id)
+  })
   const triggers = new Map<Agent, Set<() => void>>()
   ctx.on('agent/inbox/inserted', ({ agent, message }) => {
     if (!receipts.get(agent)?.has(message.id)) return
@@ -146,6 +189,16 @@ export function installSteerWake(ctx: Context, observe?: (event: string, fields?
   ctx.on('tools/execute', async (exec, next): Promise<ToolExecutionResult> => {
     const agent = exec.agent
     if (diagnostics.disabled || !agent) return await next()
+    if (exec.name === 'job_output') {
+      const args = exec.arguments as { job_id?: unknown } | undefined
+      const id = args?.job_id
+      if (typeof id !== 'string' || !canDeferJobWait(ctx, exec, agent, id)
+          || !replies.takeReminder(agent, 'workflow', id)) return await next()
+      const message = 'Wait deferred. The workflow is still running. Reply to the latest user Steer in visible text before waiting again. Resume the same job if needed. Do not restart it.'
+      record('compat/workflow-reply-required')
+      return { isError: true, error: { message, info: { name: 'WorkflowReplyRequiredError', code: WORKFLOW_REPLY_REQUIRED } },
+        content: [{ type: 'text', text: message }] }
+    }
     const teams = (ctx as unknown as { agentTeams?: AgentTeamsLike }).agentTeams
     const legacyWait = exec.name === 'wait_agent' && typeof teams?.tryMembership === 'function'
     if ((!legacyWait && exec.name !== workflowToolName) || !isLeadAgent(ctx, agent)) return await next()
@@ -166,7 +219,7 @@ export function installSteerWake(ctx: Context, observe?: (event: string, fields?
     const controller = new AbortController(), caller = exec.signal
     const reason = new HarnessError('This single wait ended because user Steer is pending; teammates keep running.', STEER_WAKE_CODE)
     const trigger = () => {
-      if (diagnostics.disabled || caller.aborted || controller.signal.aborted || !hasPendingSteer(agent)) return
+      if (diagnostics.disabled || caller.aborted || controller.signal.aborted || !pendingSteer(agent)) return
       diagnostics.wakes++; controller.abort(reason); record('compat/wake')
     }
     let group = triggers.get(agent)
