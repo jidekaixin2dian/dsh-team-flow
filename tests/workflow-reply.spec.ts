@@ -316,6 +316,33 @@ it('keeps consecutive Steers attached to the PowerShell jobs they interrupted', 
   expect(f.native).toHaveBeenCalledTimes(2)
 })
 
+it.each([
+  ['P', 'W', 'P', 'TEAM_FLOW_PWSH_REPLY_REQUIRED', 'TEAM_FLOW_WORKFLOW_REPLY_REQUIRED'],
+  ['W', 'P', 'W', 'TEAM_FLOW_WORKFLOW_REPLY_REQUIRED', 'TEAM_FLOW_PWSH_REPLY_REQUIRED'],
+] as const)(
+  'keeps old workflow and new PowerShell reminders separate in %s→%s→%s order',
+  async (first, second, third, firstCode, secondCode) => {
+    const f = fixture({ jobs: [{ id: 'W' }, { id: 'P', kind: 'pwsh' }] })
+    const earlier = userMessage('workflow')
+    f.agent.steer(earlier)
+    f.waitResult('W')
+    f.deliver(earlier)
+    expect(f.policy()).toBeUndefined()
+    const later = userMessage('pwsh')
+    f.agent.steer(later)
+    expect(f.promotePwsh('P')).toBe('background')
+    f.deliver(later)
+    expect(await f.retry({ arguments: { job_id: first, wait: true } }))
+      .toMatchObject({ isError: true, error: { info: { code: firstCode } } })
+    expect(f.native).not.toHaveBeenCalled()
+    expect(await f.retry({ arguments: { job_id: second, wait: true } }))
+      .toMatchObject({ isError: true, error: { info: { code: secondCode } } })
+    expect(f.native).not.toHaveBeenCalled()
+    expect(await f.retry({ arguments: { job_id: third, wait: true } })).toEqual({ isError: false, content: [] })
+    expect(f.native).toHaveBeenCalledTimes(1)
+  },
+)
+
 it('allows a promoted PowerShell job after a visible answer', async () => {
   const f = fixture({ jobs: [{ id: 'P', kind: 'pwsh' }] })
   const steer = userMessage()
