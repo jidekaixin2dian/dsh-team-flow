@@ -6,7 +6,7 @@ A user can promote a queued message to Steer while the lead is waiting on a fore
 
 The two choices require a cooperating PowerShell tool. Stock profiles keep native behavior. The settings page stores a preference even if the adapter is absent. **Installing or enabling Team Flow alone does not replace PowerShell.**
 
-1. Use an idle DSH Desktop 0.3.0-rc.5 test profile with Agent Teams, local Windows PowerShell, Jobs and the standard preset. Leave `enableRunInBackground` and `promoteOnTimeout` enabled. Use this branch's Team Flow package. Build and pack it with `npm ci --ignore-scripts` and `npm run pack:local`.
+1. Use an idle DSH Desktop 0.3.0-rc.5 test profile with Agent Teams, local Windows PowerShell, Jobs and the standard preset. Leave `enableRunInBackground` and `promoteOnTimeout` enabled. Use Team Flow 0.2.4 or later; for a local checkout, build and pack it with `npm ci --ignore-scripts` and `npm run pack:local`.
 2. From this checkout, point the following command at the release copy of `@deepseek-ai/dsh-tool-pwsh/lib/index.js`. For Desktop, that file is inside `resources/app.asar`, under `dsh/node_modules/`. Use an extracted copy. Choose a new output file in the profile's `vendor` directory so that DSH can resolve the installed host dependencies.
 
    ```powershell
@@ -23,7 +23,7 @@ The two choices require a cooperating PowerShell tool. Stock profiles keep nativ
 - **Continue in background** (`background`, default with the adapter) releases only the foreground waiter and gives the model the original job ID. Output is still readable and the existing completion notification remains available. Downloads and writes can continue while the model decides. An explicit request to stop is handled by the model with `job_kill`.
 - **Stop the command** (`stop`) asks the host to stop that command and reports its status before continuing the turn. This does not undo partial effects.
 - The host asks for the policy through `team-flow/pwsh-policy` at the point of use. The plugin answers only for a pending user Steer on the same lead. Queue, plain injection, unrelated sessions, nested calls, teammates and explicit background starts retain their behavior. A stale foreground command may be deferred before launch.
-- A silent blocking re-wait on the promoted job may receive one reminder after a delivered Steer. A visible answer clears that obligation. The reminder does not consume job output or gate cancellation.
+- A silent blocking re-wait on the promoted job may receive one reminder after a delivered Steer. A visible answer clears that obligation. The reminder shares one per-Steer record with background workflow waits, so one Steer prompts at most once across both paths. It does not consume job output or gate cancellation.
 - This handles local, registry-backed `pwsh` waits only. It does not preempt model generation, an approval prompt, unrelated tools or a foreground workflow. Delivery still happens at a native step boundary.
 
 For a separate experiment covering model streams, cooperative tools and foreground workflow handoff, see the [opt-in rc.5 lead example](../examples/lead-steer/README.md).
