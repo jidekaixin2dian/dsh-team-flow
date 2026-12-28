@@ -2,7 +2,7 @@
 
 **主代理等队友时，你仍然可以插话。队友继续工作。**
 
-[English](README.en.md) · [npm · 0.2.3](https://www.npmjs.com/package/dsh-team-flow-continuous/v/0.2.3) · [插件市场](https://awesome-dsh-plugin.com/p/jidekaixin2dian/dsh-team-flow/) · [下载](https://github.com/jidekaixin2dian/dsh-team-flow/releases) · [更新记录](https://github.com/jidekaixin2dian/dsh-team-flow/blob/main/CHANGELOG.md)
+[English](README.en.md) · [npm · 0.2.4](https://www.npmjs.com/package/dsh-team-flow-continuous/v/0.2.4) · [插件市场](https://awesome-dsh-plugin.com/p/jidekaixin2dian/dsh-team-flow/) · [下载](https://github.com/jidekaixin2dian/dsh-team-flow/releases) · [更新记录](https://github.com/jidekaixin2dian/dsh-team-flow/blob/main/CHANGELOG.md)
 
 Team Flow 是 DeepSeek Harness（DSH）的 Agent Teams 插话插件。主代理等待队友、停在 `wait_agent` 时，同会话的用户可以用 **Steer / 插话** 结束当前这一次等待，让原生 AgentLoop 继续领取原消息；队友不会被停止，Queue 仍按原语义排队。
 
@@ -63,6 +63,7 @@ dsh plugin --profile <test-profile> remove dsh-team-flow-continuous
 
 - 在 DSH 0.2.2-rc.1 与 0.2.2-rc.5 中，已有用户插话排队时，主代理直接发起的前台 `workflow` 会暂缓启动。主代理在下一步处理插话后，可以重新决定是否运行。在 0.2.2-rc.5 中，`wait_agent` 已随 `tool-subagent-control` 原生支持用户插话唤醒，插件动态加载正式版 `tool-agent-team` 并继续提供 `workflow` 暂缓保护。
 - Steer 可以提前结束 `wait_agent`。已经启动的前台 `workflow`、`run_code` 内的 `workflow` 和其他长工具期间，插话在当前 step 结束后领取。宿主提供 `run_in_background` 时，可以用 `workflow` 的 `run_in_background: true` 在后台执行长任务，让主代理继续处理插话。
+- 如果 Steer 唤醒了后台工作流的 `job_output(wait: true)`，主代理读到插话后还没输出可见文字就再次等待同一任务，Team Flow 会暂缓这次等待，提示主代理先答复。只有实际打断某任务的插话会关联该任务，旧插话不会影响之后启动的新任务；同一次插话影响多个后台任务时，重等其中任一仍在运行的任务的首次有效等待都会得到提示，随后不再重复。前台 PowerShell 与工作流两条路径共用这条记录，每次插话合计最多提示一次。原任务继续运行，已完成的结果仍可直接领取。实际答复由模型生成。
 - 使用可恢复的运行时方法装饰，复用宿主 Team 工具；没有修改宿主源码或安装文件。
 - 不取消 Agent、不消费或重发 Inbox 消息。成功值为 `{timedOut:false, reason:'user-steer'}`，不是伪造 timeout。
 - 方法装饰不是专用官方扩展 hook；其他装饰器、缓存方法或 ABI 变化可能冲突。不支持的契约在可检测时保留原等待并告警，模块不兼容也可能加载失败。

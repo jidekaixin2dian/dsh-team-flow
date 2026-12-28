@@ -2,7 +2,7 @@
 
 **Steer the Lead while it waits. Let teammates keep working.**
 
-[中文](README.md) · [npm · 0.2.3](https://www.npmjs.com/package/dsh-team-flow-continuous/v/0.2.3) · [Marketplace](https://awesome-dsh-plugin.com/p/jidekaixin2dian/dsh-team-flow/) · [Downloads](https://github.com/jidekaixin2dian/dsh-team-flow/releases) · [Changelog](https://github.com/jidekaixin2dian/dsh-team-flow/blob/main/CHANGELOG.md)
+[中文](README.md) · [npm · 0.2.4](https://www.npmjs.com/package/dsh-team-flow-continuous/v/0.2.4) · [Marketplace](https://awesome-dsh-plugin.com/p/jidekaixin2dian/dsh-team-flow/) · [Downloads](https://github.com/jidekaixin2dian/dsh-team-flow/releases) · [Changelog](https://github.com/jidekaixin2dian/dsh-team-flow/blob/main/CHANGELOG.md)
 
 Team Flow is an Agent Teams steering plugin for DeepSeek Harness (DSH). A same-session user can **Steer** the Lead while it is waiting in `wait_agent`, ending that one wait so the native AgentLoop can consume the original message. Teammates continue working and Queue retains its semantics.
 
@@ -63,6 +63,7 @@ The marketplace checks versions and installs after your click; it does not silen
 
 - On DSH 0.2.2-rc.1 and 0.2.2-rc.5, if a user Steer is already queued, Team Flow defers a foreground `workflow` called directly by the Lead. The Lead can reconsider the call after reading the message in its next step. On DSH 0.2.2-rc.5, `wait_agent` moved to `tool-subagent-control` with native Steer wakeup; Team Flow resolves the graduated `tool-agent-team` package and keeps foreground `workflow` deferral active.
 - Steer can end a `wait_agent` call early. During a foreground `workflow` that already started, a `workflow` inside `run_code`, or another long-running tool, the Lead picks up Steer at the next step boundary. If the host exposes `run_in_background`, pass `run_in_background: true` to `workflow` for long tasks so the Lead can continue processing Steer messages.
+- When Steer releases background workflow `job_output(wait: true)` calls, the Lead may try to wait again without a visible reply. After message delivery, Team Flow defers that wait once and prompts the Lead to answer first. Only a Steer that actually interrupted a job is linked to that job, so an earlier Steer does not gate a later-started job. If one Steer affects several background jobs, the first valid re-wait of any still-running affected job receives the prompt and later waits do not repeat it; the foreground PowerShell and workflow paths share this record, so one Steer prompts at most once in total. The jobs keep running and completed results remain available immediately. The model decides what to say.
 - Reversible runtime decorators reuse the host's own Team tools without patching host source or installation files.
 - The plugin does not cancel Agents, consume Inbox messages or resend input. Its successful wake result is `{timedOut:false, reason:'user-steer'}`, not a fabricated timeout.
 - Decorated methods are not dedicated extension hooks. Other decorators, cached methods or ABI changes can conflict. Detectable unsupported contracts retain native waiting with a warning; module incompatibility may prevent loading.

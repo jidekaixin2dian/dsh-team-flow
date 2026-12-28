@@ -1,6 +1,6 @@
 # Verification and evidence boundaries
 
-Updated 2026-11-21, UTC+8. This page is the current support matrix and the index of historical evidence. The source pins are shared by setup, strict type checking, runtime tests and CI through [`scripts/hosts.mjs`](../scripts/hosts.mjs). Package peer ranges are compatibility targets, not evidence that every host version has been tested.
+Updated 2026-12-29, UTC+8. This page is the current support matrix and the index of historical evidence. The source pins are shared by setup, strict type checking, runtime tests and CI through [`scripts/hosts.mjs`](../scripts/hosts.mjs). Package peer ranges are compatibility targets, not evidence that every host version has been tested.
 
 ## Current public-source matrix
 
@@ -14,8 +14,10 @@ Updated 2026-11-21, UTC+8. This page is the current support matrix and the index
 | 0.2.1-rc.4 (default) | `504a01a9578abc2c6f1fb896b1dc322c9fe24f66` | 18 passed | [Runtime](../verification/local/dsh-0.2.1-rc.4/run.log), [strict TypeScript](../verification/local/dsh-0.2.1-rc.4/typecheck.txt) |
 | 0.2.2-rc.1 | `66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db` | 19 passed | [Runtime](../verification/local/dsh-0.2.2-rc.1/run.log), [strict TypeScript](../verification/local/dsh-0.2.2-rc.1/typecheck.txt) |
 | 0.2.2-rc.5 | `9c2670d3bce5275e0d1610272958121af87787bb` | Graduated Team + workflow deferral + native Steer wake | Compatibility workflow (`rc5`) |
+| 0.2.3-alpha.2 | `4b399c39a6d1479cd84ca591b4d7c88e24d38a96` | Graduated Team + tool registry | Compatibility workflow (`0.2.3-alpha.2`) |
+| 0.2.3-alpha.3 | `841f76d3c51966375ebed9b25512ebce4ac02079` | Graduated Team + tool registry + workflow reply lifecycle | Compatibility workflow (`0.2.3-alpha.3`) |
 
-The [Compatibility workflow](../.github/workflows/compatibility.yml) reruns all seven source pins. The [verified main run](https://github.com/jidekaixin2dian/dsh-team-flow/actions/runs/39408500060) passed each matrix job on 2026-10-20; 0.2.1-rc.3 was added on 2026-10-24, 0.2.2-rc.1 on 2026-11-06, and 0.2.2-rc.5 on 2026-11-21. 0.2.2 reshaped `tools.execute` into raw call batches and split per-Agent-scope executors; 0.2.2-rc.5 graduated Agent Teams to `@deepseek-ai/dsh-tool-agent-team` / `@deepseek-ai/dsh-agent-team` and moved `wait_agent` into `@deepseek-ai/dsh-tool-subagent-control` with native Steer wakeup, while Team Flow dynamically resolves the host Team package, preserves upgraded profile compatibility, and keeps foreground `workflow` deferral active. For subsequent commits, inspect the corresponding run rather than treating any dated result as permanent certification. Runtime tests use Mock inference and real local Node PTC; they do not exercise the complete Desktop input chain. See [the rc.2 report](compatibility-0.2.1-rc.2.md) and [the rc.3 report](compatibility-0.2.1-rc.3.md) for the contract changes and evidence boundaries.
+The [Compatibility workflow](../.github/workflows/compatibility.yml) reruns all nine source pins. The [verified main run](https://github.com/jidekaixin2dian/dsh-team-flow/actions/runs/39408500060) passed each matrix job on 2026-10-20; 0.2.1-rc.3 was added on 2026-10-24, 0.2.2-rc.1 on 2026-11-06, 0.2.2-rc.5 on 2026-11-21, and 0.2.3-alpha.2 / 0.2.3-alpha.3 on 2026-12-02. 0.2.2 reshaped `tools.execute` into raw call batches and split per-Agent-scope executors; 0.2.2-rc.5 graduated Agent Teams to `@deepseek-ai/dsh-tool-agent-team` / `@deepseek-ai/dsh-agent-team` and moved `wait_agent` into `@deepseek-ai/dsh-tool-subagent-control` with native Steer wakeup, while Team Flow dynamically resolves the host Team package, preserves upgraded profile compatibility, and keeps foreground `workflow` deferral active. 0.2.4 adds the optional foreground PowerShell Steer adapter for Desktop 0.3.0-rc.5 and shares the Steer reply lifecycle across the PowerShell and workflow paths; each job is linked only to the Steer that actually interrupted it, so an earlier Steer does not gate later-started work. For subsequent commits, inspect the corresponding run rather than treating any dated result as permanent certification. Runtime tests use Mock inference and real local Node PTC; they do not exercise the complete Desktop input chain. See [the rc.2 report](compatibility-0.2.1-rc.2.md) and [the rc.3 report](compatibility-0.2.1-rc.3.md) for the contract changes and evidence boundaries.
 
 ## Historical installation and first-public-matrix evidence
 
@@ -47,6 +49,8 @@ The around wrapper awaits the real body after a derived cancellation and retains
 ## Limits
 
 Future versions, full production Desktop input chain, SSH, Python PTC, every approval mode, all operating systems and arbitrary third-party decorator combinations are unverified. An earlier cached bound method can bypass observation; a later decorator can retain a disabled pass-through closure. Capability checks are defensive, not proof of future compatibility.
+
+The optional foreground PowerShell adapter targets Desktop 0.3.0-rc.5 and requires a separate profile opt-in; it is outside the pinned source matrix, while Team Flow's PowerShell policy and shared reply lifecycle are covered by isolated tests.
 
 The preview is a community compatibility layer, not an upstream fix or a stable official decorator API. Independent-user acceptance is pending. Compatibility aims to continue from rc.2, but breaking upstream changes may require a plugin update.
 
