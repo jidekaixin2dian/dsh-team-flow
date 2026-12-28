@@ -8,18 +8,22 @@ type Choose = (mode: Mode) => void
 type JobView = { owner: string; status: string; kind: string }
 type Jobs = { get: (id: string, owner: string) => JobView | undefined }
 
+interface AffectedJobs {
+  workflow: Set<string>
+  pwsh: Set<string>
+}
+
 interface SessionReplies {
-  steers: Map<string, Set<string>>
+  steers: Map<string, AffectedJobs>
   delivered: Set<string>
   resolved: Set<string>
-  pwshJobs: Set<string>
 }
 
 /** Shared per-session Steer reminder state for the PowerShell and workflow paths. */
 export interface SteerReplyLifecycle {
   track: (agent: Agent, messageId: string) => void
   associateWorkflow: (agent: Agent, messageId: string, jobId: string) => void
-  associatePwsh: (agent: Agent, jobId: string) => void
+  associatePwsh: (agent: Agent, messageId: string, jobId: string) => void
   hasPwshJob: (agent: Agent, jobId: string) => boolean
   takeReminder: (agent: Agent, kind: 'pwsh' | 'workflow', jobId: string) => boolean
 }
@@ -38,7 +42,7 @@ export function installSteerReplyLifecycle(
   const stateFor = (agent: Agent): SessionReplies => {
     let state = sessions.get(agent.session)
     if (!state) {
-      state = { steers: new Map(), delivered: new Set(), resolved: new Set(), pwshJobs: new Set() }
+      state = { steers: new Map(), delivered: new Set(), resolved: new Set() }
       sessions.set(agent.session, state)
     }
     return state
@@ -46,11 +50,21 @@ export function installSteerReplyLifecycle(
   const track = (agent: Agent, messageId: string) => {
     const state = stateFor(agent)
     if (state.resolved.has(messageId) || state.steers.has(messageId)) return
-    state.steers.set(messageId, new Set())
+    state.steers.set(messageId, { workflow: new Set(), pwsh: new Set() })
   }
   const resolve = (state: SessionReplies, messageId: string) => {
     state.steers.delete(messageId)
     state.resolved.add(messageId)
+  }
+  const associate = (agent: Agent, messageId: string, kind: keyof AffectedJobs, jobId: string) => {
+    const state = stateFor(agent)
+    if (state.resolved.has(messageId)) return
+    let jobs = state.steers.get(messageId)
+    if (!jobs) {
+      jobs = { workflow: new Set(), pwsh: new Set() }
+      state.steers.set(messageId, jobs)
+    }
+    jobs[kind].add(jobId)
   }
   ctx.on('agent/inbox/inserted', ({ agent, message }) => {
     if (pending(agent, message.id)) track(agent, message.id)
@@ -77,29 +91,20 @@ export function installSteerReplyLifecycle(
   })
   return {
     track,
-    associateWorkflow(agent, messageId, jobId) {
-      const state = stateFor(agent)
-      if (state.resolved.has(messageId)) return
-      let jobs = state.steers.get(messageId)
-      if (!jobs) {
-        jobs = new Set()
-        state.steers.set(messageId, jobs)
-      }
-      jobs.add(jobId)
-    },
-    associatePwsh(agent, jobId) {
-      const state = sessions.get(agent.session)
-      if (!state || state.steers.size === 0) return
-      state.pwshJobs.add(jobId)
-    },
+    associateWorkflow(agent, messageId, jobId) { associate(agent, messageId, 'workflow', jobId) },
+    associatePwsh(agent, messageId, jobId) { associate(agent, messageId, 'pwsh', jobId) },
     hasPwshJob(agent, jobId) {
-      return sessions.get(agent.session)?.pwshJobs.has(jobId) ?? false
+      const state = sessions.get(agent.session)
+      if (!state) return false
+      for (const jobs of state.steers.values()) if (jobs.pwsh.has(jobId)) return true
+      return false
     },
     takeReminder(agent, kind, jobId) {
       const state = sessions.get(agent.session)
-      if (!state || (kind === 'pwsh' && !state.pwshJobs.has(jobId))) return false
+      if (!state) return false
       for (const [id, jobs] of state.steers) {
-        if (state.delivered.has(id) && (kind === 'pwsh' || jobs.has(jobId))) {
+        if (!state.delivered.has(id)) continue
+        if ((kind === 'pwsh' ? jobs.pwsh : jobs.workflow).has(jobId)) {
           resolve(state, id)
           return true
         }
@@ -130,13 +135,31 @@ export function installPwshPolicy(
     if (mode) choose(mode)
   })
 
-  ctx.on('tools/result', (exec, result) => {
-    if (exec.name !== 'pwsh' || !exec.agent || exec.parent !== undefined || exec.signal.aborted || result.isError) return
-    const args = exec.arguments as { run_in_background?: unknown } | undefined
-    const value = result.value as { kind?: unknown; jobId?: unknown } | undefined
-    if (args?.run_in_background !== true && value?.kind === 'background' && typeof value.jobId === 'string') {
-      replies.associatePwsh(exec.agent, value.jobId)
+  const associatePending = (agent: Agent, jobId: string) => {
+    const nextStep = agent.inbox?.nextStep
+    if (!Array.isArray(nextStep)) return
+    for (const message of nextStep) {
+      if (pending(agent, message.id)) replies.associatePwsh(agent, message.id, jobId)
     }
+  }
+
+  ctx.on('tools/result', (exec, result) => {
+    if (!exec.agent || exec.parent !== undefined || exec.signal.aborted || result.isError) return
+    if (exec.name === 'pwsh') {
+      const args = exec.arguments as { run_in_background?: unknown } | undefined
+      const value = result.value as { kind?: unknown; jobId?: unknown } | undefined
+      if (args?.run_in_background !== true && value?.kind === 'background' && typeof value.jobId === 'string') {
+        associatePending(exec.agent, value.jobId)
+      }
+      return
+    }
+    if (exec.name !== 'job_output') return
+    const args = exec.arguments as { job_id?: unknown; wait?: unknown } | undefined
+    const job = (result.value as { job?: { id?: unknown; kind?: unknown; status?: unknown } } | undefined)?.job
+    if (args?.wait !== true || typeof job?.id !== 'string' || job.id !== args.job_id || job.kind !== 'pwsh' || job.status !== 'running') {
+      return
+    }
+    associatePending(exec.agent, job.id)
   })
 
   // The model may try to wait silently, especially after a second Steer.
@@ -148,13 +171,14 @@ export function installPwshPolicy(
     if (args?.wait !== true || typeof id !== 'string') return next()
     const timeout = args.timeout_ms
     if (timeout !== undefined && (typeof timeout !== 'number' || !Number.isFinite(timeout) || timeout <= 0)) return next()
-    if (!replies.hasPwshJob(exec.agent, id)) return next()
     let job
     try {
       const jobs = (ctx as unknown as { get?: (name: string) => Jobs | undefined }).get?.('jobs')
       job = jobs?.get(id, exec.agent.id)
     } catch { return next() }
     if (job?.kind !== 'pwsh' || job.status !== 'running' || job.owner !== exec.agent.id) return next()
+    associatePending(exec.agent, id)
+    if (!replies.hasPwshJob(exec.agent, id)) return next()
     if (!replies.takeReminder(exec.agent, 'pwsh', id)) return next()
     const message = 'PowerShell is still running. Reply to the latest user Steer in visible text before waiting again. Resume the same job if needed. Do not relaunch it.'
     return { isError: true, error: { message, info: { name: 'PwshReplyRequired', code: 'TEAM_FLOW_PWSH_REPLY_REQUIRED' } },

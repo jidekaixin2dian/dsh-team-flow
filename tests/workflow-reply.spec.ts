@@ -274,6 +274,97 @@ it('reminds once when one Steer promoted two PowerShell jobs', async () => {
   expect(f.native).toHaveBeenCalledTimes(1)
 })
 
+it('associates a promoted PowerShell job only with the Steer that interrupted it', async () => {
+  const f = fixture({ jobs: [{ id: 'P', kind: 'pwsh' }] })
+  const earlier = userMessage('earlier')
+  f.agent.steer(earlier)
+  f.deliver(earlier)
+  expect(f.policy()).toBeUndefined()
+  const steer = userMessage('steer')
+  f.agent.steer(steer)
+  expect(f.promotePwsh('P')).toBe('background')
+  f.deliver(steer)
+  expect(await f.retry({ arguments: { job_id: 'P', wait: true } }))
+    .toMatchObject({ isError: true, error: { info: { code: 'TEAM_FLOW_PWSH_REPLY_REQUIRED' } } })
+  expect(f.native).not.toHaveBeenCalled()
+  expect(await f.retry({ arguments: { job_id: 'P', wait: true } })).toEqual({ isError: false, content: [] })
+  expect(f.native).toHaveBeenCalledTimes(1)
+  await f.retry({ arguments: { job_id: 'P', wait: true } })
+  expect(f.native).toHaveBeenCalledTimes(2)
+})
+
+it('keeps consecutive Steers attached to the PowerShell jobs they interrupted', async () => {
+  const f = fixture({ jobs: [{ id: 'P1', kind: 'pwsh' }, { id: 'P2', kind: 'pwsh' }] })
+  const first = userMessage('first')
+  f.agent.steer(first)
+  expect(f.promotePwsh('P1')).toBe('background')
+  f.deliver(first)
+  expect(f.policy()).toBeUndefined()
+  const second = userMessage('second')
+  f.agent.steer(second)
+  expect(f.promotePwsh('P2')).toBe('background')
+  f.deliver(second)
+  expect(await f.retry({ arguments: { job_id: 'P2', wait: true } }))
+    .toMatchObject({ isError: true, error: { info: { code: 'TEAM_FLOW_PWSH_REPLY_REQUIRED' } } })
+  expect(f.native).not.toHaveBeenCalled()
+  expect(await f.retry({ arguments: { job_id: 'P2', wait: true } })).toEqual({ isError: false, content: [] })
+  expect(f.native).toHaveBeenCalledTimes(1)
+  expect(await f.retry({ arguments: { job_id: 'P1', wait: true } }))
+    .toMatchObject({ isError: true, error: { info: { code: 'TEAM_FLOW_PWSH_REPLY_REQUIRED' } } })
+  expect(f.native).toHaveBeenCalledTimes(1)
+  await f.retry({ arguments: { job_id: 'P1', wait: true } })
+  expect(f.native).toHaveBeenCalledTimes(2)
+})
+
+it('allows a promoted PowerShell job after a visible answer', async () => {
+  const f = fixture({ jobs: [{ id: 'P', kind: 'pwsh' }] })
+  const steer = userMessage()
+  f.agent.steer(steer)
+  expect(f.promotePwsh('P')).toBe('background')
+  f.deliver(steer, { text: 'The answer is 95.' })
+  await f.retry({ arguments: { job_id: 'P', wait: true } })
+  expect(f.native).toHaveBeenCalledOnce()
+})
+
+it('reminds once for a second Steer that releases a promoted PowerShell wait', async () => {
+  const f = fixture({ jobs: [{ id: 'P', kind: 'pwsh' }] })
+  const first = userMessage('first')
+  f.agent.steer(first)
+  expect(f.promotePwsh('P')).toBe('background')
+  f.deliver(first, { text: 'Answered the first Steer.' })
+  const second = userMessage('second')
+  f.agent.steer(second)
+  f.waitResult('P')
+  f.deliver(second)
+  expect(await f.retry({ arguments: { job_id: 'P', wait: true } }))
+    .toMatchObject({ isError: true, error: { info: { code: 'TEAM_FLOW_PWSH_REPLY_REQUIRED' } } })
+  expect(f.native).not.toHaveBeenCalled()
+  expect(await f.retry({ arguments: { job_id: 'P', wait: true } })).toEqual({ isError: false, content: [] })
+})
+
+it('allows a completed promoted PowerShell job', async () => {
+  const f = fixture({ jobs: [{ id: 'P', kind: 'pwsh' }] })
+  const steer = userMessage()
+  f.agent.steer(steer)
+  expect(f.promotePwsh('P')).toBe('background')
+  f.deliver(steer)
+  f.jobs.get('P')!.status = 'completed'
+  await f.retry({ arguments: { job_id: 'P', wait: true } })
+  expect(f.native).toHaveBeenCalledOnce()
+})
+
+it('cleans up a promoted PowerShell association when the Steer is discarded', async () => {
+  const f = fixture({ jobs: [{ id: 'P', kind: 'pwsh' }] })
+  const steer = userMessage()
+  f.agent.steer(steer)
+  expect(f.promotePwsh('P')).toBe('background')
+  f.bus.emit('agent/inbox/discarded', { agent: f.agent, message: steer })
+  const index = f.agent.inbox.nextStep.indexOf(steer)
+  if (index >= 0) f.agent.inbox.nextStep.splice(index, 1)
+  await f.retry({ arguments: { job_id: 'P', wait: true } })
+  expect(f.native).toHaveBeenCalledOnce()
+})
+
 it.each([['P', 'W'], ['W', 'P']] as const)(
   'shares one reminder across the PowerShell and workflow paths (%s first)',
   async (first, second) => {
@@ -296,9 +387,16 @@ it.each([['P', 'W'], ['W', 'P']] as const)(
 
 it('keeps an explicit Stop policy free of a blocking reminder', async () => {
   const f = fixture({ jobs: [{ id: 'P', kind: 'pwsh' }], foregroundPwsh: 'stop' })
-  const steer = userMessage()
+  const earlier = userMessage('earlier')
+  f.agent.steer(earlier)
+  f.deliver(earlier)
+  expect(f.policy()).toBeUndefined()
+  const steer = userMessage('steer')
   f.agent.steer(steer)
   expect(f.policy()).toBe('stop')
+  f.bus.emit('tools/result',
+    { agent: f.agent, name: 'pwsh', signal: new AbortController().signal, arguments: { run_in_background: false } },
+    { isError: true, error: { message: 'stopped' }, content: [] })
   f.deliver(steer)
   await f.retry({ arguments: { job_id: 'P', wait: true } })
   expect(f.native).toHaveBeenCalledOnce()

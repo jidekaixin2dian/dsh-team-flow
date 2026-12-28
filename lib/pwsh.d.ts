@@ -5,7 +5,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 export interface SteerReplyLifecycle {
     track: (agent: Agent, messageId: string) => void;
     associateWorkflow: (agent: Agent, messageId: string, jobId: string) => void;
-    associatePwsh: (agent: Agent, jobId: string) => void;
+    associatePwsh: (agent: Agent, messageId: string, jobId: string) => void;
     hasPwshJob: (agent: Agent, jobId: string) => boolean;
     takeReminder: (agent: Agent, kind: 'pwsh' | 'workflow', jobId: string) => boolean;
 }

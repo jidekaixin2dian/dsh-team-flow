@@ -5,12 +5,12 @@
 ### 中文
 
 - 新增前台 PowerShell 插话设置（DSH Desktop 0.3.0-rc.5 的可选配套适配器）：可在插件详情或「设置 → 前台插话」选择「转到后台继续」（默认）或「停止当前命令」。单独安装插件不会替换 PowerShell 工具，未配置适配器时保持原生行为；详见 `docs/pwsh-steer.md`。
-- 修复后台工作流 `job_output(wait: true)` 被用户插话释放后，主代理未输出可见答复就再次等待的提醒：同一次插话影响的多个后台任务不再只记住最后一个，重等任一仍在运行的任务都会在首次有效等待时提示一次；前台 PowerShell 与工作流两条路径共用同一条插话记录，每次插话合计最多提醒一次。已完成任务、已有可见答复、普通 Queue/inject、显式 Stop 和不相关任务保持原有行为。
+- 修复后台工作流 `job_output(wait: true)` 被用户插话释放后，主代理未输出可见答复就再次等待的提醒：同一次插话影响的多个后台任务不再只记住最后一个，重等任一仍在运行的任务都会在首次有效等待时提示一次；只有实际打断某任务的插话会关联该任务，旧插话不继承之后启动的新任务；前台 PowerShell 与工作流两条路径共用同一条插话记录，每次插话合计最多提醒一次。已完成任务、已有可见答复、普通 Queue/inject、显式 Stop 和不相关任务保持原有行为。
 
 ### English
 
 - Add the opt-in foreground PowerShell Steer setting for DSH Desktop 0.3.0-rc.5 with a companion adapter: choose **Continue in background** (default) or **Stop the command** from the plugin detail page or Settings → PowerShell Steer. Installing the plugin alone does not replace the PowerShell tool, and stock profiles keep the native behavior; see `docs/pwsh-steer.md`.
-- Fix the reminder when a user Steer releases background workflow `job_output(wait: true)` calls and the Lead waits again without a visible reply. One Steer may affect several background jobs; the first valid re-wait of any still-running affected job prompts once, and the foreground PowerShell and workflow paths share one record so each Steer prompts at most once in total. Completed jobs, existing visible answers, ordinary Queue/inject, explicit Stop and unrelated jobs retain their behavior.
+- Fix the reminder when a user Steer releases background workflow `job_output(wait: true)` calls and the Lead waits again without a visible reply. One Steer may affect several background jobs; only the Steer that actually interrupted a job is linked to it, so an earlier Steer never gates a later-started job. The first valid re-wait of any still-running affected job prompts once, and the foreground PowerShell and workflow paths share one record so each Steer prompts at most once in total. Completed jobs, existing visible answers, ordinary Queue/inject, explicit Stop and unrelated jobs retain their behavior.
 
 ## 0.2.3 — 2026-12-02
 
